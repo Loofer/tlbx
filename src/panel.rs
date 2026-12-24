@@ -718,6 +718,46 @@ pub(crate) unsafe extern "system" fn panel_proc(hwnd: HWND, msg: u32, wparam: WP
             let h = panel_hit(lparam, dpi, count);
             let px = (lparam.0 & 0xFFFF) as i16 as i32;
             let py = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+            if matches!(r, PanelRef::Main) {
+                let lbutton_down = (wparam.0 & 0x0001) != 0;
+                let drag_state = with_dock(|d| (d.drag_from, d.drag_start, d.dragging));
+                if let Some((Some(from), Some((sx, sy)), was_dragging)) = drag_state {
+                    if !lbutton_down {
+                        with_dock(|d| {
+                            d.drag_from = None;
+                            d.drag_over = None;
+                            d.drag_start = None;
+                            d.dragging = false;
+                        });
+                        unsafe {
+                            let _ = ReleaseCapture();
+                        }
+                    } else {
+                        let threshold = scale(6, dpi);
+                        let now_dragging =
+                            was_dragging || (px - sx).abs() > threshold || (py - sy).abs() > threshold;
+                        if now_dragging && !was_dragging {
+                            trace(&format!("drag: start from idx={from}"));
+                        }
+                        let changed_over = with_dock(|d| {
+                            d.dragging = now_dragging;
+                            if now_dragging && d.drag_over != h {
+                                d.drag_over = h;
+                                true
+                            } else {
+                                false
+                            }
+                        })
+                        .unwrap_or(false);
+                        if now_dragging {
+                            if changed_over {
+                                invalidate(hwnd);
+                            }
+                            return LRESULT(0);
+                        }
+                    }
+                }
+            }
             let changed = with_dock(|d| match r {
                 PanelRef::Stack(lv) => {
                     if d.menu_stack[lv].hover != h {
@@ -847,6 +887,45 @@ pub(crate) unsafe extern "system" fn panel_proc(hwnd: HWND, msg: u32, wparam: WP
             let dpi = panel_dpi();
             let count = panel_count(r);
             let h = panel_hit(lparam, dpi, count);
+            let mut drag_handled = false;
+            if matches!(r, PanelRef::Main) {
+                let (from_opt, was_dragging) = with_dock(|d| {
+                    let f = d.drag_from.take();
+                    let dr = d.dragging;
+                    d.drag_over = None;
+                    d.drag_start = None;
+                    d.dragging = false;
+                    (f, dr)
+                })
+                .unwrap_or((None, false));
+                unsafe {
+                    let _ = ReleaseCapture();
+                }
+                if was_dragging {
+                    if let (Some(from), Some(to)) = (from_opt, h) {
+                        if from != to {
+                            let new_names = with_dock(|d| {
+                                if from < d.items.len() {
+                                    let it = d.items.remove(from);
+                                    let to2 = to.min(d.items.len());
+                                    d.items.insert(to2, it);
+                                }
+                                d.items.iter().map(item_filename).collect::<Vec<String>>()
+                            })
+                            .unwrap_or_default();
+                            if let Some(dir) = desktop_path() {
+                                save_order(&dir, &new_names);
+                            }
+                            trace(&format!("drag: reordered idx {from}->{to}"));
+                        }
+                    }
+                    drag_handled = true;
+                    invalidate(hwnd);
+                }
+            }
+            if drag_handled {
+                return LRESULT(0);
+            }
             let pressed = with_dock(|d| match r {
                 PanelRef::Stack(lv) => d.menu_stack[lv].pressed.take(),
                 PanelRef::Torn(ti) => d.torn[ti].pressed.take(),
@@ -997,7 +1076,7 @@ pub(crate) fn refresh_folder(hwnd: HWND) {
     let Some(dir) = desktop_path() else {
         return;
     };
-    let mut items = scan_folder(&dir);
+    let mut items = scan_folder_ordered(&dir);
     if items.is_empty() {
         return;
     }

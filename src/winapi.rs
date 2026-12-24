@@ -33,7 +33,7 @@ pub use windows::Win32::UI::HiDpi::{
 };
 pub use windows::Win32::UI::Input::KeyboardAndMouse::{
     RegisterHotKey, TrackMouseEvent, MOD_ALT, MOD_CONTROL, MOD_SHIFT, TME_LEAVE,
-    TRACKMOUSEEVENT, VK_ESCAPE,
+    TRACKMOUSEEVENT, VK_ESCAPE, ReleaseCapture, SetCapture,
 };
 pub use windows::Win32::Storage::FileSystem::{SearchPathW, FILE_ATTRIBUTE_NORMAL};
 pub use windows::Win32::Storage::FileSystem::{
@@ -53,7 +53,7 @@ pub use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowW, GetAncestor, GetClientRect, GetMessageW, GetParent,
     GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible, KillTimer,
     LoadCursorW, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassExW,
-    ReleaseCapture, SetCapture, SetForegroundWindow, SetParent, SetTimer, SetWindowLongPtrW,
+    SetForegroundWindow, SetParent, SetTimer, SetWindowLongPtrW,
     SetWindowPos, ShowWindow, TranslateMessage,
     DI_NORMAL, EVENT_OBJECT_CREATE, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE,
     EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_SHOW, GA_ROOT, GWL_EXSTYLE, GWL_STYLE,
